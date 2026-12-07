@@ -115,11 +115,16 @@ static GLOBAL: rustfs_mimalloc::MiMalloc = rustfs_mimalloc::MiMalloc;
 static GLOBAL: MiMallocAllocator = MiMallocAllocator;
 
 fn main() -> std::process::ExitCode {
+    // Keep free arena ranges for 1 s before purging them. A 0 ms delay returns
+    // every large per-request buffer to the kernel on free, so the next request
+    // faults in and zeroes fresh pages. The idle allocator reclaim loop still
+    // returns retained memory once the process goes quiet.
+    // `MIMALLOC_PURGE_DELAY` set before startup overrides this default.
     #[cfg(target_os = "linux")]
     #[allow(unsafe_code)]
     // SAFETY: The binary entrypoint runs this before RustFS creates any threads.
     unsafe {
-        rustfs_mimalloc::MiMalloc::option_set_default(rustfs_mimalloc_sys::mi_option_t::mi_option_purge_delay, 0);
+        rustfs_mimalloc::MiMalloc::option_set_default(rustfs_mimalloc_sys::mi_option_t::mi_option_purge_delay, 1000);
     }
     let _hotpath_guard = hotpath::HotpathGuardBuilder::new("main").build();
 
